@@ -9,10 +9,11 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:migrate": "pnpm prisma migrate dev",
+    "db:deploy": "pnpm prisma migrate deploy",
     "db:seed": "tsx --env-file-if-exists=../../.env src/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "prisma": "node --env-file-if-exists=../../.env node_modules/prisma/build/index.js"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",

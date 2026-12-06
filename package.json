@@ -9,6 +9,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "db:migrate": "pnpm --filter @kasa/api db:migrate",
-    "db:seed": "pnpm --filter @kasa/api db:seed"
+    "db:seed": "pnpm --filter @kasa/api db:seed",
+    "db:deploy": "pnpm --filter @kasa/api db:deploy"
   }
 }

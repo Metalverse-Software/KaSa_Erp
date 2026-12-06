@@ -46,9 +46,9 @@ packages/shared Yetki kodları ve ortak sabitler
 Gereken: Node 22, pnpm 10, PostgreSQL 16.
 
 ```bash
-cp .env.example .env          # DATABASE_URL'i düzenle
+cp .env.example .env          # Windows: copy .env.example .env
 pnpm install
-pnpm db:migrate               # tabloları oluşturur
+pnpm db:deploy                # tabloları oluşturur (şema değiştirirken: pnpm db:migrate)
 pnpm db:seed                  # demo firma: demo@kasa.local / demo123
 pnpm dev                      # API :4000, web :5173
 ```
