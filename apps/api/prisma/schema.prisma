@@ -1,0 +1,286 @@
+// Çok kiracılı (multi-tenant) yapı: paylaşımlı veritabanı, her tabloda tenantId.
+// Tüm sorgular API katmanında oturumdaki tenantId ile sınırlanır.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum BusinessType {
+  RESTAURANT
+  RETAIL
+}
+
+enum ProductType {
+  SALE
+  SEMI
+  RAW
+}
+
+enum OrderStatus {
+  OPEN
+  PAID
+  CANCELLED
+}
+
+enum ItemStatus {
+  NEW
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+}
+
+enum StockMoveType {
+  PURCHASE // satın alma / stok girişi
+  SALE // satıştan düşüm
+  PRODUCTION_IN // üretimden gelen yarı mamul
+  PRODUCTION_OUT // üretimde harcanan hammadde
+  ADJUST // sayım farkı / düzeltme
+  WASTE // fire
+}
+
+enum TxType {
+  INCOME
+  EXPENSE
+}
+
+model Tenant {
+  id           String       @id @default(cuid())
+  name         String
+  slug         String       @unique
+  businessType BusinessType @default(RESTAURANT)
+  phone        String?
+  address      String?
+  receiptNote  String?
+  createdAt    DateTime     @default(now())
+
+  users        User[]
+  roles        Role[]
+  categories   Category[]
+  products     Product[]
+  areas        Area[]
+  tables       DiningTable[]
+  orders       Order[]
+  transactions Transaction[]
+  stockMoves   StockMove[]
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  permissions String[]
+  users       User[]
+
+  @@unique([tenantId, name])
+}
+
+model User {
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  roleId       String
+  role         Role     @relation(fields: [roleId], references: [id])
+  name         String
+  email        String
+  passwordHash String
+  pin          String? // kasada hızlı giriş için 4 haneli PIN (hash)
+  isOwner      Boolean  @default(false)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  orders       Order[]
+
+  @@unique([tenantId, email])
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  color     String    @default("#f97316")
+  icon      String? // emoji
+  sortOrder Int       @default(0)
+  products  Product[]
+
+  @@index([tenantId])
+}
+
+model Product {
+  id          String      @id @default(cuid())
+  tenantId    String
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  categoryId  String?
+  category    Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  type        ProductType @default(SALE)
+  name        String
+  description String?
+  imageData   String? // küçültülmüş JPEG data URL; listelerde seçilmez, /public/img/:id ile sunulur
+  imageVersion Int     @default(0)
+  unit        String      @default("adet")
+  price       Decimal     @default(0) @db.Decimal(12, 2) // satış fiyatı (KDV dahil)
+  cost        Decimal     @default(0) @db.Decimal(12, 4) // birim maliyet (hammadde için elle, diğerleri reçeteden)
+  vatRate     Int         @default(10)
+  barcode     String?
+  trackStock  Boolean     @default(true)
+  stock       Decimal     @default(0) @db.Decimal(14, 3)
+  minStock    Decimal     @default(0) @db.Decimal(14, 3)
+  // Yarı mamul satışta/üretimde stoktan mı düşülsün (false), yoksa reçetesi anında mı açılsın (true)?
+  explodeRecipe Boolean   @default(true)
+  showInMenu  Boolean     @default(true)
+  active      Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  createdAt   DateTime    @default(now())
+
+  recipe      RecipeItem[]     @relation("RecipeParent")
+  usedIn      RecipeItem[]     @relation("RecipeComponent")
+  variants    ProductVariant[]
+  orderItems  OrderItem[]
+  stockMoves  StockMove[]
+
+  @@index([tenantId, type])
+}
+
+/// Asorti (renk/beden) için hazır yapı. MVP'de kasiyer ekranı kullanmıyor; 2. sürümde açılacak.
+model ProductVariant {
+  id         String   @id @default(cuid())
+  tenantId   String
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  color      String?
+  size       String?
+  barcode    String?
+  priceDelta Decimal  @default(0) @db.Decimal(12, 2)
+  stock      Decimal  @default(0) @db.Decimal(14, 3)
+
+  @@unique([tenantId, barcode])
+}
+
+/// Reçete satırı: parent ürünün 1 biriminde component'tan quantity kadar kullanılır.
+model RecipeItem {
+  id          String  @id @default(cuid())
+  tenantId    String
+  parentId    String
+  parent      Product @relation("RecipeParent", fields: [parentId], references: [id], onDelete: Cascade)
+  componentId String
+  component   Product @relation("RecipeComponent", fields: [componentId], references: [id], onDelete: Restrict)
+  quantity    Decimal @db.Decimal(14, 4)
+
+  @@unique([parentId, componentId])
+}
+
+model StockMove {
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type      StockMoveType
+  quantity  Decimal       @db.Decimal(14, 4) // + giriş, - çıkış
+  unitCost  Decimal?      @db.Decimal(12, 4)
+  note      String?
+  orderId   String?
+  userId    String?
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+model Area {
+  id        String        @id @default(cuid())
+  tenantId  String
+  tenant    Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name      String
+  sortOrder Int           @default(0)
+  tables    DiningTable[]
+}
+
+model DiningTable {
+  id        String  @id @default(cuid())
+  tenantId  String
+  tenant    Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  areaId    String?
+  area      Area?   @relation(fields: [areaId], references: [id], onDelete: SetNull)
+  name      String
+  seats     Int     @default(4)
+  sortOrder Int     @default(0)
+  orders    Order[]
+}
+
+model Order {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  no          Int // firma içinde artan fiş no
+  tableId     String?
+  table       DiningTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  userId      String?
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status      OrderStatus  @default(OPEN)
+  note        String?
+  discount    Decimal      @default(0) @db.Decimal(12, 2)
+  total       Decimal      @default(0) @db.Decimal(12, 2) // indirim sonrası
+  createdAt   DateTime     @default(now())
+  closedAt    DateTime?
+  items       OrderItem[]
+  payments    Payment[]
+
+  @@unique([tenantId, no])
+  @@index([tenantId, status])
+}
+
+model OrderItem {
+  id        String     @id @default(cuid())
+  tenantId  String
+  orderId   String
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product    @relation(fields: [productId], references: [id])
+  name      String // satış anındaki ad
+  unitPrice Decimal    @db.Decimal(12, 2)
+  quantity  Decimal    @db.Decimal(10, 3)
+  note      String?
+  status    ItemStatus @default(NEW)
+  createdAt DateTime   @default(now())
+
+  @@index([tenantId, status])
+}
+
+model Payment {
+  id        String        @id @default(cuid())
+  tenantId  String
+  orderId   String
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method    PaymentMethod
+  amount    Decimal       @db.Decimal(12, 2)
+  createdAt DateTime      @default(now())
+
+  @@index([tenantId, createdAt])
+}
+
+/// Elle girilen gelir / gider (kira, maaş, fatura, tedarikçi ödemesi vb.). Satış gelirleri Payment'tan gelir.
+model Transaction {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  type      TxType
+  category  String
+  amount    Decimal  @db.Decimal(12, 2)
+  note      String?
+  date      DateTime @default(now())
+  userId    String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, date])
+}

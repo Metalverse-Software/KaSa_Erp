@@ -1,0 +1,55 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --surface: 255 255 255;
+    --surface-2: 250 248 246;
+    --surface-3: 241 238 235;
+    --ink: 28 25 23;
+    --ink-soft: 68 64 60;
+    --ink-mute: 120 113 108;
+    --line: 231 227 223;
+    color-scheme: light;
+  }
+  .dark {
+    --surface: 28 26 25;
+    --surface-2: 18 17 16;
+    --surface-3: 41 38 36;
+    --ink: 245 243 240;
+    --ink-soft: 214 209 204;
+    --ink-mute: 150 143 137;
+    --line: 52 48 45;
+    color-scheme: dark;
+  }
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-surface-2 text-ink font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  button { touch-action: manipulation; }
+  input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; }
+}
+
+@layer components {
+  .card { @apply bg-surface rounded-2xl border border-line shadow-soft; }
+  .input {
+    @apply w-full h-11 px-3.5 rounded-xl bg-surface border border-line text-ink placeholder:text-ink-mute
+      outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15 transition;
+  }
+  .label { @apply block text-sm font-medium text-ink-soft mb-1.5; }
+  .scroll-thin { scrollbar-width: thin; }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* Fiş yazdırma: yalnızca #print-area basılır (80 mm termal yazıcı). */
+#print-area { display: none; }
+@media print {
+  @page { size: 80mm auto; margin: 0; }
+  body > *:not(#print-area) { display: none !important; }
+  #print-area { display: block; width: 72mm; margin: 0 auto; padding: 4mm 0; font: 12px/1.35 ui-monospace, monospace; color: #000; }
+  body { background: #fff; }
+}

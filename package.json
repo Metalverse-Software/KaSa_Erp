@@ -1,0 +1,15 @@
+{
+  "name": "kasa-erp",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "db:migrate": "pnpm --filter @kasa/api db:migrate",
+    "db:seed": "pnpm --filter @kasa/api db:seed",
+    "db:deploy": "pnpm --filter @kasa/api db:deploy"
+  }
+}
