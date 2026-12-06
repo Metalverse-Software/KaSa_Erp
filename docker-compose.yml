@@ -1,0 +1,35 @@
+# Tek sunucuda (ör. Hostinger VPS) çalıştırmak için:
+#   cp .env.example .env   # JWT_SECRET ve POSTGRES_PASSWORD'ü değiştir
+#   docker compose up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kasa
+      POSTGRES_USER: kasa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kasa}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kasa"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://kasa:${POSTGRES_PASSWORD:-kasa}@db:5432/kasa
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET tanımlayın}
+      PORT: 4000
+    depends_on:
+      db: { condition: service_healthy }
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    restart: unless-stopped
+    ports: ["${WEB_PORT:-8080}:80"]
+    depends_on: [api]
+
+volumes:
+  dbdata:
